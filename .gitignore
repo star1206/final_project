@@ -1,0 +1,11 @@
+# videos must not be uploaded (course rule)
+*.mp4
+*.mov
+*.avi
+data/raw_videos/
+
+# exercise leftovers / caches
+data/MNIST/
+scripts/data/
+__pycache__/
+*.pyc
