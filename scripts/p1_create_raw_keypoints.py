@@ -130,7 +130,11 @@ def main():
     index_rows = {}
     if len(old_index):
         for _, r in old_index.iterrows():
-            index_rows[r["source"]] = r.to_dict()
+            if r["source"] in set(sources["source"]):
+                index_rows[r["source"]] = r.to_dict()
+            elif (ROOT / r["keypoints"]).exists():
+                print(f"[warn] {r['keypoints']} is no longer in sources.csv; delete it so "
+                      f"p1_2 does not use it")
 
     for _, row in sources.iterrows():
         cls, split, source = row["class"].strip(), row["split"].strip(), row["source"].strip()

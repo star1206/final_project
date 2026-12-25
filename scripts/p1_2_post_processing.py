@@ -16,9 +16,13 @@ Steps
     2) height correction
     3) new segment wherever the frame number jumps by more than MAX_FRAME_GAP
        (excluded range or long detection loss)
+    4) (optional, --fps) resample every video to the same frame rate by linear interpolation
+       in time, segment by segment, so a 30-frame window always covers the same duration
+       (adds 'times' in seconds)
 
 Usage
     python scripts/p1_2_post_processing.py
+    python scripts/p1_2_post_processing.py --fps 30 --out processed_fps30   # experiment E2
     python scripts/p1_2_post_processing.py --unity                       # also write Unity CSVs
     python scripts/p1_2_post_processing.py --show data/processed/test/dance/xxx.npz   # 3D viewer
 """
@@ -32,8 +36,8 @@ import pandas as pd
 
 from pathlib import Path
 
-from common import (ROOT, KEYPOINT_DIRS, PROCESSED_DIR, SOURCES_CSV, KEYPOINT_INDEX_CSV,
-                    class_files, load_raw_keypoints, load_processed,
+from common import (ROOT, KEYPOINT_DIRS, SOURCES_CSV, KEYPOINT_INDEX_CSV,
+                    data_dir, resample_motion, class_files, load_raw_keypoints, load_processed,
                     create_height_corrected_target, parse_time_ranges, exclude_mask, segment_ids)
 
 
@@ -43,14 +47,12 @@ def load_excludes():
         return {}
     sources = pd.read_csv(SOURCES_CSV, dtype=str).fillna("")
     if "exclude" not in sources:
-        return {}
+        sources["exclude"] = ""
     index = pd.read_csv(KEYPOINT_INDEX_CSV, dtype=str).fillna("")
     merged = index.merge(sources[["source", "exclude"]], on="source", how="left").fillna("")
     out = {}
     for _, r in merged.iterrows():
-        ranges = parse_time_ranges(r["exclude"])
-        if ranges:
-            out[Path(r["keypoints"]).as_posix()] = (ranges, float(r["fps"]))
+        out[Path(r["keypoints"]).as_posix()] = (parse_time_ranges(r["exclude"]), float(r["fps"]))
     return out
 
 
@@ -83,7 +85,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--unity", action="store_true", help="also export Unity CSV files")
     parser.add_argument("--show", help="play one processed .npz in the 3D viewer and exit")
+    parser.add_argument("--fps", type=float, default=0,
+                        help="resample every video to this frame rate (0 = keep original)")
+    parser.add_argument("--out", default="processed", help="output folder name under data/")
     args = parser.parse_args()
+    PROCESSED_DIR = data_dir(args.out)
 
     if args.show:
         show(args.show)
@@ -106,18 +112,25 @@ def main():
 
                 note = ""
                 key = path.relative_to(ROOT).as_posix()
-                if key in excludes:
-                    ranges, fps = excludes[key]
+                ranges, fps = excludes.get(key, ([], 30.0))
+                if ranges:
                     keep = ~exclude_mask(frames, fps, ranges)
                     note = f", excluded {int((~keep).sum())} frames {ranges}"
                     motion, frames, visibility = motion[keep], frames[keep], visibility[keep]
 
                 target = create_height_corrected_target(motion)
                 segment = segment_ids(frames)
+                data = {"motion": target.astype(np.float32), "frames": frames,
+                        "visibility": visibility, "segment": segment,
+                        "times": frames / fps}
+                if args.fps:
+                    n_before = len(target)
+                    data = resample_motion(data, fps, args.fps)
+                    target, segment = data["motion"], data["segment"]
+                    note += f", {fps:g} fps -> {args.fps:g} fps ({n_before} -> {len(target)} rows)"
                 out_path = out_root / cls / f"{path.stem}.npz"
                 out_path.parent.mkdir(parents=True, exist_ok=True)
-                np.savez(out_path, motion=target.astype(np.float32),
-                         frames=frames, visibility=visibility, segment=segment)
+                np.savez(out_path, **data)
                 print(f"    {path.name}: {target.shape}, {segment.max() + 1 if len(segment) else 0}"
                       f" segment(s){note}")
                 total += 1

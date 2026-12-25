@@ -1,0 +1,20 @@
+{
+  "exp": "E2_fps30_s1",
+  "model": "mlp",
+  "epochs": 30,
+  "batch_size": 16,
+  "lr": 0.001,
+  "seed": 1,
+  "data": "dataset_fps30",
+  "norm": "body",
+  "feat": "pos",
+  "seq_len": 30,
+  "n_features": 99,
+  "classes": [
+    "baseball",
+    "dance",
+    "taekwondo"
+  ],
+  "train_windows": 666,
+  "val_windows": 156
+}

@@ -1,0 +1,48 @@
+{
+  "window_acc": 0.5592,
+  "video_acc": 0.8333,
+  "per_class_window_acc": {
+    "baseball": 0.6389,
+    "dance": 0.6136,
+    "taekwondo": 0.43
+  },
+  "most_confused": {
+    "true": "dance",
+    "pred": "baseball",
+    "windows": 35
+  },
+  "confusion_windows": [
+    [
+      46,
+      7,
+      19
+    ],
+    [
+      35,
+      81,
+      16
+    ],
+    [
+      34,
+      23,
+      43
+    ]
+  ],
+  "confusion_videos": [
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      0,
+      2,
+      0
+    ],
+    [
+      0,
+      0,
+      2
+    ]
+  ]
+}

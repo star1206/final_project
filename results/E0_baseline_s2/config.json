@@ -1,0 +1,20 @@
+{
+  "exp": "E0_baseline_s2",
+  "model": "mlp",
+  "epochs": 30,
+  "batch_size": 16,
+  "lr": 0.001,
+  "seed": 2,
+  "data": "dataset",
+  "norm": "none",
+  "feat": "pos",
+  "seq_len": 30,
+  "n_features": 99,
+  "classes": [
+    "baseball",
+    "dance",
+    "taekwondo"
+  ],
+  "train_windows": 666,
+  "val_windows": 256
+}

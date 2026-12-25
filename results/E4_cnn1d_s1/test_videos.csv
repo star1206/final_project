@@ -1,0 +1,7 @@
+class,video,label,pred,pred_class,confidence,windows,window_acc,p_baseball,p_dance,p_taekwondo,correct
+baseball,Waylon’s_hitting_session_💯🔥_VRpIcr6RI3A,0,0,baseball,0.706,63,0.857,0.706,0.1371,0.1569,True
+baseball,치고_잡고_혼자_다_하는_타자_MkKZYsVrkno,0,0,baseball,0.4453,9,0.333,0.4453,0.3184,0.2363,True
+dance,Do_The_Dance_-_ILLIT_Dance_Cover_100_Days_Kpop_Cha__IFrsPxIX1k,1,0,baseball,0.5806,31,0.258,0.5806,0.361,0.0584,False
+dance,Like_Jennie_-_Mirrored_Dance_Cover_6ki4JaRv_9g,1,0,baseball,0.4699,101,0.465,0.4699,0.4672,0.0629,False
+taekwondo,Taegeuk4_Taegeuk_Sa_Jang_Taekwondo_shorts_BLlr1nDFgrM,2,0,baseball,0.5058,81,0.173,0.5058,0.2571,0.2371,False
+taekwondo,발차기_실력의_차이는_한_끗_차이에서_결정됩니다_XWM_sgq8neQ,2,2,taekwondo,0.5045,19,0.526,0.3611,0.1344,0.5045,True

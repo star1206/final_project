@@ -1,0 +1,20 @@
+{
+  "exp": "E4_cnn1d_s0",
+  "model": "cnn1d",
+  "epochs": 30,
+  "batch_size": 16,
+  "lr": 0.001,
+  "seed": 0,
+  "data": "dataset_fps30",
+  "norm": "body",
+  "feat": "pos_vel",
+  "seq_len": 30,
+  "n_features": 198,
+  "classes": [
+    "baseball",
+    "dance",
+    "taekwondo"
+  ],
+  "train_windows": 666,
+  "val_windows": 156
+}

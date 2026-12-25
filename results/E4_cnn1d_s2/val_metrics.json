@@ -1,0 +1,45 @@
+{
+  "exp": "E4_cnn1d_s2",
+  "best_epoch": 3,
+  "val_window_acc": 0.7244,
+  "per_class_acc": {
+    "baseball": 0.7213,
+    "dance": 0.8049,
+    "taekwondo": 0.6667
+  },
+  "confusion_matrix": [
+    [
+      44,
+      10,
+      7
+    ],
+    [
+      0,
+      33,
+      8
+    ],
+    [
+      12,
+      6,
+      36
+    ]
+  ],
+  "per_video": {
+    "S.Coups_MINGYUPretty_WomanDance_Challenge_Mirrored_hc77Ywp5_Hg": {
+      "class": "dance",
+      "window_acc": 0.805,
+      "windows": 41
+    },
+    "맞으면_못_버티는_태권도_파워_발차기_r2iFxoivzk0": {
+      "class": "taekwondo",
+      "window_acc": 0.667,
+      "windows": 54
+    },
+    "야구_스윙_연습_드릴_두번째_방법_분리만_잘해도_kingkang16_A80lLhhvyDI": {
+      "class": "baseball",
+      "window_acc": 0.721,
+      "windows": 61
+    }
+  },
+  "parameters": 84163
+}

@@ -1,0 +1,7 @@
+{
+  "processed": "processed_fps30",
+  "seq_length": 30,
+  "stride": 15,
+  "val_ratio": 0.2,
+  "seed": 42
+}

@@ -1,0 +1,19 @@
+{
+ "test": {
+  "video": "6ki4JaRv_9g",
+  "class": "dance",
+  "t": 43.5
+ },
+ "train": {
+  "video": "FKAjfdRjy9M",
+  "class": "taekwondo",
+  "t": 1.5
+ },
+ "p_taekwondo": 1.0,
+ "nn_class_share_of_dance_to_tkd": {
+  "dance": 0.54,
+  "taekwondo": 0.42,
+  "baseball": 0.04
+ },
+ "n_dance_to_tkd": 48
+}

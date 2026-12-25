@@ -14,6 +14,7 @@ Outputs (per experiment name --exp)
 Usage
     python scripts/p3_train_mlp.py                          # baseline MLP, exp name "baseline_mlp"
     python scripts/p3_train_mlp.py --exp my_exp --epochs 50 --lr 0.0005
+    python scripts/p3_train_mlp.py --exp norm_body_mlp --norm body   # body orientation/size norm
 """
 import argparse
 import json
@@ -24,8 +25,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
 
-from common import (ROOT, DATASET_DIR, CHECKPOINT_DIR, RESULTS_DIR, load_labels,
-                    save_confusion_matrix)
+from common import (ROOT, data_dir, CHECKPOINT_DIR, RESULTS_DIR, load_labels,
+                    save_confusion_matrix, prepare_input, NORM_MODES, FEAT_MODES)
 
 
 class ActionMLP(nn.Module):
@@ -46,9 +47,34 @@ class ActionMLP(nn.Module):
         return self.network(x)
 
 
+class ActionCNN1D(nn.Module):
+    """Temporal 1D CNN (experiment E4): (N, T, F) -> conv over time -> mean over time -> classes.
+
+    Two Conv1d layers (kernel 5 = 1/6 s at 30 fps) look for short motion patterns with the same
+    weights at every time step; averaging over time makes the result independent of *when* in
+    the window the pattern happens. No batch norm / dropout, so the only change from the MLP is
+    the architecture.
+    """
+
+    def __init__(self, n_features=99, num_classes=3, channels=64, kernel=5):
+        super().__init__()
+        self.features = nn.Sequential(
+            nn.Conv1d(n_features, channels, kernel, padding=kernel // 2),
+            nn.ReLU(),
+            nn.Conv1d(channels, channels, kernel, padding=kernel // 2),
+            nn.ReLU(),
+        )
+        self.classifier = nn.Linear(channels, num_classes)
+
+    def forward(self, x):                       # x: (N, T, F)
+        h = self.features(x.transpose(1, 2))    # (N, C, T)
+        return self.classifier(h.mean(dim=2))
+
+
 # Add new models here; each takes (seq_len, n_features, num_classes).
 MODELS = {
     "mlp": lambda seq_len, n_features, num_classes: ActionMLP(seq_len * n_features, num_classes),
+    "cnn1d": lambda seq_len, n_features, num_classes: ActionCNN1D(n_features, num_classes),
 }
 
 
@@ -122,6 +148,11 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--data", default="dataset", help="dataset folder under data/ (p2 output)")
+    parser.add_argument("--norm", default="none", choices=NORM_MODES,
+                        help="input normalisation per window (see common.normalize_windows)")
+    parser.add_argument("--feat", default="pos", choices=FEAT_MODES,
+                        help="input features (see common.add_features)")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -129,10 +160,13 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Device:", device)
 
-    labels, class_names = load_labels()
+    DATASET_DIR = data_dir(args.data)
+    labels, class_names = load_labels(DATASET_DIR)
     X_train = np.load(DATASET_DIR / "X_train.npy")
     y_train = np.load(DATASET_DIR / "y_train.npy")
     X_val = np.load(DATASET_DIR / "X_val.npy")
+    X_train = prepare_input(X_train, args.norm, args.feat)
+    X_val = prepare_input(X_val, args.norm, args.feat)
     y_val = np.load(DATASET_DIR / "y_val.npy")
     _, seq_len, n_features = X_train.shape
     print(f"Classes: {class_names}")
@@ -174,6 +208,7 @@ def main():
                 "state_dict": model.state_dict(),
                 "model": args.model, "seq_len": seq_len, "n_features": n_features,
                 "labels": labels, "args": vars(args), "epoch": epoch, "val_acc": val_acc,
+                "norm": args.norm, "feat": args.feat, "data": args.data,
             }, ckpt_path)
 
     history = pd.DataFrame(history)

@@ -1,0 +1,47 @@
+{
+  "train": {
+    "baseball": [
+      "45_Degree_Drill_Improve_Your_Bat_Path_pT1-hxoraqs",
+      "Hitting_Drills_Part_23_Tee_Touch_Drill_ONEZtRc1t0I",
+      "Insideoutside_hitting_drill_to_work_on_pitch_recog_IvMBaWR8M78",
+      "SLOW_MOTION_BASEBALL_SWING_HOMERUN_HITTING_MECHANI_CWyf7zmhPCc"
+    ],
+    "dance": [
+      "(MIRRORED)_IVE_‘XOXZ’_Dance_Cover_Challenge_IVEsta_XpQHq20-Mz8",
+      "G-DRAGONToo_Bad_Dance_challenge_Mirrored_Tutorial__3TC5M9_n1Mc",
+      "Mirrored_UNIS_-_SUPERWOMAN_Kpop_Dance_Tutorial_4WPjpfNBbT8",
+      "XIN_-_Attention_Seeker_Dance_Tutorial_Mirrored_sho_QU2SgCoVWOs"
+    ],
+    "taekwondo": [
+      "3_Kicks._1_Knockout._Can_You_Do_It_zR4_JUt332M",
+      "3_pro_Martial_arts_kicks_🔥🥋👊🏼martialarts_kicktutor_DioMg5mZdkM",
+      "이젠_못_찾는_옛날_태권도_품새_선수의_태극8장_FKAjfdRjy9M",
+      "태권도_품새의_아름다움_taekwondo_tkd_v2XIghJ3pAk"
+    ]
+  },
+  "val": {
+    "baseball": [
+      "야구_스윙_연습_드릴_두번째_방법_분리만_잘해도_kingkang16_A80lLhhvyDI"
+    ],
+    "dance": [
+      "S.Coups_MINGYUPretty_WomanDance_Challenge_Mirrored_hc77Ywp5_Hg"
+    ],
+    "taekwondo": [
+      "맞으면_못_버티는_태권도_파워_발차기_r2iFxoivzk0"
+    ]
+  },
+  "test": {
+    "baseball": [
+      "Waylon’s_hitting_session_💯🔥_VRpIcr6RI3A",
+      "치고_잡고_혼자_다_하는_타자_MkKZYsVrkno"
+    ],
+    "dance": [
+      "Do_The_Dance_-_ILLIT_Dance_Cover_100_Days_Kpop_Cha__IFrsPxIX1k",
+      "Like_Jennie_-_Mirrored_Dance_Cover_6ki4JaRv_9g"
+    ],
+    "taekwondo": [
+      "Taegeuk4_Taegeuk_Sa_Jang_Taekwondo_shorts_BLlr1nDFgrM",
+      "발차기_실력의_차이는_한_끗_차이에서_결정됩니다_XWM_sgq8neQ"
+    ]
+  }
+}

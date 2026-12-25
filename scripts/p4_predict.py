@@ -27,10 +27,16 @@ import numpy as np
 import pandas as pd
 import torch
 
-from common import (ROOT, DATASET_DIR, PROCESSED_DIR, RESULTS_DIR, KEYPOINT_INDEX_CSV,
+from common import (ROOT, data_dir, RESULTS_DIR, KEYPOINT_INDEX_CSV,
                     SEQ_LENGTH, load_labels, load_processed, load_raw_keypoints,
-                    create_height_corrected_target, create_windows, save_confusion_matrix)
+                    create_height_corrected_target, create_windows, save_confusion_matrix,
+                    prepare_input)
 from p3_train_mlp import load_model, predict_proba
+
+FEAT = "pos"
+NORM = "none"   # set from the checkpoint in main(); same input normalisation as training
+DATASET_DIR = data_dir("dataset")      # set from the checkpoint ("data") in main()
+PROCESSED_DIR = data_dir("processed")  # read from <dataset>/dataset_info.json in main()
 
 
 # ----------------------------------------------------------------------------- evaluation
@@ -44,7 +50,7 @@ def evaluate_test(model, class_names, out_dir, device):
     meta = meta[meta["split"] == "test"].reset_index(drop=True)
     assert len(meta) == len(y), "meta.csv does not match X_test; rerun p2"
 
-    probs = predict_proba(model, X, device)
+    probs = predict_proba(model, prepare_input(X, NORM, FEAT), device)
     meta["pred"] = probs.argmax(axis=1)
     meta["pred_class"] = [class_names[i] for i in meta["pred"]]
     meta["confidence"] = probs.max(axis=1).round(4)
@@ -114,7 +120,7 @@ def frame_probabilities(model, motion, n_classes, device, segments=None):
     windows, starts = create_windows(motion, segments)
     if len(windows) == 0:
         raise ValueError(f"Fewer than {SEQ_LENGTH} detected frames.")
-    probs = predict_proba(model, windows, device)
+    probs = predict_proba(model, prepare_input(windows, NORM, FEAT), device)
     acc = np.zeros((len(motion), n_classes))
     cnt = np.zeros(len(motion))
     for p, s in zip(probs, starts):
@@ -185,18 +191,26 @@ def render_clip(model, class_names, cls, name, video_path, data, writer, device)
     gt = class_names.index(cls)
     frame_probs, video_probs = frame_probabilities(model, data["motion"], n, device,
                                                    data.get("segment"))
-    row_of = {int(f): i for i, f in enumerate(data["frames"])}
-
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Cannot open video {video_path}")
     src_fps = cap.get(cv2.CAP_PROP_FPS) or OUT_FPS
-    n_src = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or (max(row_of) + 1)
+    n_src = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or (int(data["frames"].max()) + 1)
+
+    # source frame -> nearest keypoint row in time (rows may be resampled to another fps).
+    # A frame with no row within ~half a step (no pose / excluded) gets -1.
+    times = np.asarray(data["times"] if "times" in data else data["frames"] / src_fps, float)
+    src_t = np.arange(n_src) / src_fps
+    j = np.clip(np.searchsorted(times, src_t), 1, len(times) - 1)
+    j = np.where(np.abs(times[j - 1] - src_t) <= np.abs(times[j] - src_t), j - 1, j)
+    step = np.median(np.diff(times)) if len(times) > 1 else 1 / src_fps
+    tol = 0.6 * max(step, 1 / src_fps)
+    row_for_src = np.where(np.abs(times[j] - src_t) <= tol, j, -1)
 
     # timeline: predicted class per source frame (-1 = no prediction)
     timeline = np.full(n_src, -1)
-    for f, i in row_of.items():
-        if f < n_src and not np.isnan(frame_probs[i, 0]):
+    for f, i in enumerate(row_for_src):
+        if i >= 0 and not np.isnan(frame_probs[i, 0]):
             timeline[f] = int(frame_probs[i].argmax())
     tl_x0, tl_x1, tl_y = VIDEO_W + 30, OUT_W - 30, OUT_H - 90
     tl_w = tl_x1 - tl_x0
@@ -216,8 +230,8 @@ def render_clip(model, class_names, cls, name, video_path, data, writer, device)
         canvas = np.full((OUT_H, OUT_W, 3), 30, np.uint8)
         canvas[:, :VIDEO_W] = fit(frame, VIDEO_W, OUT_H)
 
-        i = row_of.get(src_idx)
-        probs = None if i is None or np.isnan(frame_probs[i, 0]) else frame_probs[i]
+        i = int(row_for_src[src_idx]) if src_idx < n_src else -1
+        probs = None if i < 0 or np.isnan(frame_probs[i, 0]) else frame_probs[i]
         x = VIDEO_W + 30
         put(canvas, f"True: {cls}", (x, 50), 0.8, GRAY)
         if probs is None:
@@ -244,7 +258,7 @@ def render_clip(model, class_names, cls, name, video_path, data, writer, device)
         canvas[tl_y:tl_y + 40, tl_x0:tl_x1] = strip
         cx = tl_x0 + int(src_idx / max(n_src - 1, 1) * (tl_w - 1))
         cv2.line(canvas, (cx, tl_y - 5), (cx, tl_y + 45), WHITE, 2)
-        put(canvas, name[:60], (x, OUT_H - 25), 0.45, GRAY, 1)
+        put(canvas, f"video id: {name[-11:]}", (x, OUT_H - 25), 0.5, GRAY, 1)   # cv2 cannot draw Hangul titles
 
         # resample source fps -> OUT_FPS
         target = int(round((src_idx + 1) * OUT_FPS / src_fps))
@@ -297,6 +311,14 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, ckpt = load_model(args.exp, device)
+    global NORM, FEAT, DATASET_DIR, PROCESSED_DIR
+    NORM = ckpt.get("norm", "none")
+    FEAT = ckpt.get("feat", "pos")
+    DATASET_DIR = data_dir(ckpt.get("data", "dataset"))
+    info = DATASET_DIR / "dataset_info.json"
+    if info.exists():
+        with open(info, encoding="utf-8") as f:
+            PROCESSED_DIR = data_dir(json.load(f)["processed"])
     class_names = [c for c, _ in sorted(ckpt["labels"].items(), key=lambda kv: kv[1])]
     out_dir = RESULTS_DIR / args.exp
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -306,7 +328,7 @@ def main():
     elif args.demo:
         make_demo(model, class_names, args.demo, out_dir / "demo.mp4", device)
     else:
-        if load_labels()[1] != class_names:
+        if load_labels(DATASET_DIR)[1] != class_names:
             raise SystemExit("labels.json differs from the model's labels; rerun p3.")
         evaluate_test(model, class_names, out_dir, device)
 

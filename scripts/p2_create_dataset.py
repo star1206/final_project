@@ -11,13 +11,15 @@ Output  data/dataset/
 
 Usage
     python scripts/p2_create_dataset.py
+    python scripts/p2_create_dataset.py --src processed_fps30 --out dataset_fps30   # experiment E2
 """
+import argparse
 import json
 
 import numpy as np
 import pandas as pd
 
-from common import (ROOT, PROCESSED_DIR, DATASET_DIR, SEQ_LENGTH, STRIDE, class_files,
+from common import (ROOT, data_dir, SEQ_LENGTH, STRIDE, class_files,
                     load_processed, create_windows)
 
 VAL_RATIO = 0.2
@@ -54,7 +56,8 @@ def windows_of(path, label, cls, split, X, y, meta):
     return len(windows)
 
 
-def build_dataset():
+def build_dataset(src="processed", out="dataset"):
+    PROCESSED_DIR, DATASET_DIR = data_dir(src), data_dir(out)
     rng = np.random.default_rng(SEED)
     DATASET_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -67,6 +70,16 @@ def build_dataset():
     split_videos = {s: {} for s in data}
 
     for cls, paths in trainval.items():
+        # videos fully excluded in sources.csv (or too short) give no windows: drop them
+        # before splitting so they can never become the only validation video
+        usable = []
+        for p in paths:
+            d = load_processed(p)
+            if len(create_windows(d["motion"], d.get("segment"))[0]):
+                usable.append(p)
+            else:
+                print(f"[skip] {cls}/{p.stem}: no windows (excluded or too short)")
+        paths = usable
         if len(paths) < MIN_VIDEOS_PER_CLASS:
             print(f"[warn] class '{cls}' has {len(paths)} videos (< {MIN_VIDEOS_PER_CLASS})")
         train_paths, val_paths = split_video_paths(paths, rng)
@@ -118,9 +131,17 @@ def build_dataset():
     with open(DATASET_DIR / "labels.json", "w", encoding="utf-8") as f:
         json.dump(labels, f, indent=2, ensure_ascii=False)
 
+    with open(DATASET_DIR / "dataset_info.json", "w", encoding="utf-8") as f:
+        json.dump({"processed": src, "seq_length": SEQ_LENGTH, "stride": STRIDE,
+                   "val_ratio": VAL_RATIO, "seed": SEED}, f, indent=2)
+
     print(f"Labels: {labels}")
     print(f"Saved -> {DATASET_DIR.relative_to(ROOT)}  (SEQ_LENGTH={SEQ_LENGTH}, STRIDE={STRIDE})")
 
 
 if __name__ == "__main__":
-    build_dataset()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--src", default="processed", help="input folder under data/ (p1_2 output)")
+    parser.add_argument("--out", default="dataset", help="output folder under data/")
+    a = parser.parse_args()
+    build_dataset(a.src, a.out)

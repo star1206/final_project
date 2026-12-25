@@ -152,6 +152,75 @@ def create_windows(motion, segments=None, seq_length=SEQ_LENGTH, stride=STRIDE):
     return np.asarray(windows, np.float32), starts
 
 
+L_SHOULDER, R_SHOULDER, L_HIP, R_HIP = 11, 12, 23, 24
+NORM_MODES = ("none", "body")
+
+
+def normalize_windows(X, mode="none"):
+    """Model-input normalisation applied per window (used by p3 and p4).
+
+    X: (N, T, 99) -> (N, T, 99)
+    none  keep coordinates as they are (baseline)
+    body  per window:
+          1) orientation: rotate about the vertical (y) axis so the mean hip line
+             (left hip -> right hip) points along +x, i.e. every window faces the same way.
+             The rotation inside the window (turns, spins, swing) is kept.
+          2) position: subtract the mean mid-hip x, z of the window
+          3) size: divide by the mean torso length (mid-shoulder to mid-hip)
+    """
+    if mode == "none":
+        return X
+    if mode != "body":
+        raise ValueError(f"Unknown norm mode '{mode}', use one of {NORM_MODES}")
+
+    N, T, F = X.shape
+    P = X.reshape(N, T, N_LANDMARKS, 3).astype(np.float32).copy()
+
+    hip_vec = (P[:, :, R_HIP] - P[:, :, L_HIP]).mean(axis=1)        # (N, 3)
+    yaw = np.arctan2(hip_vec[:, 2], hip_vec[:, 0])                    # angle in x-z plane
+    c, s = np.cos(yaw)[:, None, None], np.sin(yaw)[:, None, None]
+    x, z = P[..., 0].copy(), P[..., 2].copy()
+    P[..., 0] = c * x + s * z                                          # rotate by -yaw
+    P[..., 2] = -s * x + c * z
+
+    mid_hip = (P[:, :, L_HIP] + P[:, :, R_HIP]) / 2                   # (N, T, 3)
+    center = mid_hip.mean(axis=1)                                      # (N, 3)
+    P[..., 0] -= center[:, None, None, 0]
+    P[..., 2] -= center[:, None, None, 2]
+
+    mid_sh = (P[:, :, L_SHOULDER] + P[:, :, R_SHOULDER]) / 2
+    torso = np.linalg.norm(mid_sh - mid_hip, axis=-1).mean(axis=1)    # (N,)
+    P /= np.maximum(torso, 1e-6)[:, None, None, None]
+
+    return P.reshape(N, T, F)
+
+
+FEAT_MODES = ("pos", "pos_vel")
+VEL_FPS = 30.0   # velocity unit: (normalised) length per second, assuming 30 fps rows (dataset_fps30)
+
+
+def add_features(X, mode="pos"):
+    """Extra model-input features per window (used by p3 and p4), applied after normalize_windows.
+
+    pos      positions only (N, T, 99)
+    pos_vel  positions + velocity (N, T, 198). Velocity is the frame-to-frame difference of
+             every joint coordinate times VEL_FPS (per second, so its scale is close to the
+             positions); the first frame of a window gets the same velocity as the second.
+    """
+    if mode == "pos":
+        return X
+    if mode != "pos_vel":
+        raise ValueError(f"Unknown feature mode '{mode}', use one of {FEAT_MODES}")
+    vel = np.diff(X, axis=1) * VEL_FPS
+    vel = np.concatenate([vel[:, :1], vel], axis=1)
+    return np.concatenate([X, vel], axis=2).astype(np.float32)
+
+
+def prepare_input(X, norm="none", feat="pos"):
+    """Windows (N, T, 99) -> model input: normalisation, then extra features."""
+    return add_features(normalize_windows(X, norm), feat)
+
+
 def class_files(base_dir, pattern):
     """{class_name: [files]} from base_dir/<class>/<pattern>, sorted."""
     base_dir = Path(base_dir)
@@ -167,8 +236,41 @@ def class_files(base_dir, pattern):
     }
 
 
-def load_labels():
-    with open(DATASET_DIR / "labels.json", "r", encoding="utf-8") as f:
+def resample_motion(data, fps, target_fps=30.0):
+    """Resample a processed sequence to target_fps by linear interpolation in time.
+
+    Each segment is resampled on its own, so excluded ranges / long detection gaps are
+    never bridged. Returns a dict with the same keys (motion, frames, visibility, segment)
+    plus 'times' (seconds); 'frames' becomes the nearest original frame number.
+    """
+    motion, frames, vis, seg = data["motion"], data["frames"], data["visibility"], data["segment"]
+    t = frames / fps
+    out = {k: [] for k in ("motion", "visibility", "segment", "times")}
+    for s in np.unique(seg):
+        idx = np.flatnonzero(seg == s)
+        ts = t[idx]
+        new_t = np.arange(ts[0], ts[-1] + 1e-9, 1.0 / target_fps)
+        flat = motion[idx].reshape(len(idx), -1)
+        m = np.stack([np.interp(new_t, ts, flat[:, j]) for j in range(flat.shape[1])], axis=1)
+        nearest = idx[np.clip(np.searchsorted(ts, new_t), 0, len(idx) - 1)]
+        out["motion"].append(m.reshape(len(new_t), N_LANDMARKS, 3).astype(np.float32))
+        out["visibility"].append(vis[nearest])
+        out["segment"].append(np.full(len(new_t), s))
+        out["times"].append(new_t)
+    if not out["motion"]:
+        return {**data, "times": t}
+    res = {k: np.concatenate(v) for k, v in out.items()}
+    res["frames"] = np.round(res["times"] * fps).astype(int)
+    return res
+
+
+def data_dir(name):
+    """data/<name>, e.g. 'processed', 'processed_fps30', 'dataset', 'dataset_fps30'."""
+    return DATA_DIR / name
+
+
+def load_labels(dataset=DATASET_DIR):
+    with open(Path(dataset) / "labels.json", "r", encoding="utf-8") as f:
         labels = json.load(f)
     class_names = [name for name, _ in sorted(labels.items(), key=lambda kv: kv[1])]
     return labels, class_names
